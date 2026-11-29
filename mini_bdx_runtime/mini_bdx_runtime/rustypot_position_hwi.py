@@ -1,8 +1,22 @@
+import os
+import termios
 import time
 
 import numpy as np
-import rustypot
+from rustypot import Sts3215PyController
 from mini_bdx_runtime.duck_config import DuckConfig
+
+# One sync read of the whole bus is a few milliseconds at 1 Mbps. This only
+# bounds how long a silent servo can stall the control loop.
+READ_TIMEOUT_S = 0.02
+
+
+def _open_controller(port: str) -> Sts3215PyController:
+    return Sts3215PyController(port, 1_000_000, READ_TIMEOUT_S)
+
+
+def _ids(ids) -> list[int]:
+    return [int(i) for i in ids]
 
 
 class HWI:
@@ -76,21 +90,70 @@ class HWI:
         self.kds = np.ones(len(self.joints)) * 0  # default kd
         self.low_torque_kps = np.ones(len(self.joints)) * 2
 
-        self.io = rustypot.feetech(usb_port, 1000000)
+        self.io = _open_controller(usb_port)
+
+    def _drain_input(self):
+        # A failed sync read leaves the other servos' replies in the UART.
+        # 1.16.0 flushes and returns an error instead of panicking, but the
+        # next transaction is still cleaner if those bytes are gone first.
+        try:
+            fd = os.open(
+                self.duck_config.serial_port,
+                os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK,
+            )
+        except OSError as exc:
+            print(f"could not drain {self.duck_config.serial_port}: {exc}")
+            self._reopen()
+            return
+        try:
+            for _ in range(3):
+                termios.tcflush(fd, termios.TCIFLUSH)
+                time.sleep(0.005)
+            termios.tcflush(fd, termios.TCIFLUSH)
+        finally:
+            os.close(fd)
+
+    def _reopen(self):
+        port = self.duck_config.serial_port
+        if self.io is not None:
+            self.io.close()
+        self.io = None
+        time.sleep(0.02)
+        self.io = _open_controller(port)
+
+    def _bus_call(self, fn):
+        try:
+            return fn()
+        except KeyboardInterrupt:
+            raise
+        except BaseException as exc:
+            print(exc)
+            self._drain_input()
+            try:
+                return fn()
+            except KeyboardInterrupt:
+                raise
+            except BaseException as exc:
+                print(exc)
+                self._reopen()
+                return None
 
     def set_kps(self, kps):
         self.kps = kps
-        self.io.set_kps(list(self.joints.values()), self.kps)
+        ids = _ids(self.joints.values())
+        self.io.sync_write_p_coefficient(ids, [int(kp) for kp in self.kps])
 
     def set_kds(self, kds):
         self.kds = kds
-        self.io.set_kds(list(self.joints.values()), self.kds)
+        ids = _ids(self.joints.values())
+        self.io.sync_write_d_coefficient(ids, [int(kd) for kd in self.kds])
 
     def set_kp(self, id, kp):
-        self.io.set_kps([id], [kp])
+        self.io.sync_write_p_coefficient([int(id)], [int(kp)])
 
     def turn_on(self):
-        self.io.set_kps(list(self.joints.values()), self.low_torque_kps)
+        ids = _ids(self.joints.values())
+        self.io.sync_write_p_coefficient(ids, [int(kp) for kp in self.low_torque_kps])
         print("turn on : low KPS set")
         time.sleep(1)
 
@@ -99,11 +162,12 @@ class HWI:
 
         time.sleep(1)
 
-        self.io.set_kps(list(self.joints.values()), self.kps)
+        self.io.sync_write_p_coefficient(ids, [int(kp) for kp in self.kps])
         print("turn on : high kps")
 
     def turn_off(self):
-        self.io.disable_torque(list(self.joints.values()))
+        ids = _ids(self.joints.values())
+        self.io.sync_write_torque_enable(ids, [False] * len(ids))
 
     def set_position(self, joint_name, pos):
         """
@@ -111,7 +175,7 @@ class HWI:
         """
         id = self.joints[joint_name]
         pos = pos + self.joints_offsets[joint_name]
-        self.io.write_goal_position([id], [pos])
+        self.io.sync_write_goal_position([int(id)], [float(pos)])
 
     def set_position_all(self, joints_positions):
         """
@@ -123,21 +187,19 @@ class HWI:
             for joint, position in joints_positions.items()
         }
 
-        self.io.write_goal_position(
-            list(self.joints.values()), list(ids_positions.values())
-        )
+        ids = _ids(self.joints.values())
+        positions = [float(ids_positions[joint_id]) for joint_id in ids]
+        self._bus_call(lambda: self.io.sync_write_goal_position(ids, positions))
 
     def get_present_positions(self, ignore=[]):
         """
         Returns the present positions in radians
         """
 
-        try:
-            present_positions = self.io.read_present_position(
-                list(self.joints.values())
-            )
-        except Exception as e:
-            print(e)
+        present_positions = self._bus_call(
+            lambda: self.io.sync_read_present_position(_ids(self.joints.values()))
+        )
+        if present_positions is None:
             return None
 
         present_positions = [
@@ -151,12 +213,10 @@ class HWI:
         """
         Returns the present velocities in rad/s (default) or rev/min
         """
-        try:
-            present_velocities = self.io.read_present_velocity(
-                list(self.joints.values())
-            )
-        except Exception as e:
-            print(e)
+        present_velocities = self._bus_call(
+            lambda: self.io.sync_read_present_velocity(_ids(self.joints.values()))
+        )
+        if present_velocities is None:
             return None
 
         present_velocities = [

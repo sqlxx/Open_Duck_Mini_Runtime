@@ -45,7 +45,7 @@ try:
             if current_pos is None:
                 continue
             # hwi.control.kps[i] = 0
-            hwi.io.disable_torque([joint_id])
+            hwi.io.sync_write_torque_enable([joint_id], [False])
             input(
                 f"{joint_name} is now turned off. Move it to the desired zero position and press any key to confirm the offset"
             )
@@ -58,7 +58,7 @@ try:
             )
             hwi.set_position_all(hwi.zero_pos)
             time.sleep(0.5)
-            hwi.io.enable_torque([joint_id])
+            hwi.io.sync_write_torque_enable([joint_id], [True])
             # hwi.control.kps[i] = 32
             res = input("Is that ok ? (Y/n)").lower()
             if res == "y" or res == "":

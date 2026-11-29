@@ -10,7 +10,7 @@ readme = "README.md"
 authors = [{ name = "Antoine Pirrone", email = "antoine.pirrone@gmail.com" }]
 requires-python = ">=3.10,<3.13"
 dependencies = [
-    "rustypot==0.1.0",
+    "rustypot==1.16.0",
     "onnxruntime==1.18.1",
     "numpy==1.26.4",
     "adafruit-circuitpython-bno08x",

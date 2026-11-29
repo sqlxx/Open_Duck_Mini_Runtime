@@ -19,6 +19,7 @@ from mini_bdx_runtime.duck_config import DuckConfig
 import os
 
 HOME_DIR = os.path.expanduser("~")
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 class RLWalk:
@@ -100,7 +101,9 @@ class RLWalk:
 
         # Reference motion, but we only really need the length of one phase
         # TODO
-        self.PRM = PolyReferenceMotion("./polynomial_coefficients.pkl")
+        self.PRM = PolyReferenceMotion(
+            os.path.join(SCRIPT_DIR, "polynomial_coefficients.pkl")
+        )
         self.imitation_i = 0
         self.imitation_phase = np.array([0, 0])
         self.phase_frequency_factor = 1.0
@@ -115,7 +118,10 @@ class RLWalk:
             self.projector = Projector(self.duck_config.projector_pin)
         if self.duck_config.speaker:
             self.sounds = Sounds(
-                volume=0.2, sound_directory="../mini_bdx_runtime/assets/"
+                volume=0.2,
+                sound_directory=os.path.join(
+                    os.path.dirname(SCRIPT_DIR), "mini_bdx_runtime", "assets"
+                ),
             )
         if self.duck_config.antennas:
             self.antennas = Antennas()
@@ -252,6 +258,8 @@ class RLWalk:
 
                 obs = self.get_obs()
                 if obs is None:
+                    took = time.time() - t
+                    time.sleep(max(0, 1 / self.control_freq - took))
                     continue
 
                 self.imitation_i += 1 * (
