@@ -3,18 +3,18 @@ import time
 import os
 import random
 
-from mini_bdx_runtime.zero3 import ALSA_CARD
-
 
 def _prefer_i2s_card():
     os.environ.setdefault("SDL_AUDIODRIVER", "alsa")
-    os.environ.setdefault("AUDIODEV", f"hw:{ALSA_CARD},0")
+    # /etc/asound.conf sends "default" through dmix. Opening hw: directly
+    # takes the card from i2s-keepalive and the playback buffer underruns.
+    os.environ.setdefault("AUDIODEV", "default")
 
 
 class Sounds:
     def __init__(self, volume=1.0, sound_directory="./"):
         _prefer_i2s_card()
-        pygame.mixer.init()
+        pygame.mixer.init(frequency=48000, size=-16, channels=2, buffer=4096)
         pygame.mixer.music.set_volume(volume)
         self.sounds = {}
         self.ok = True
