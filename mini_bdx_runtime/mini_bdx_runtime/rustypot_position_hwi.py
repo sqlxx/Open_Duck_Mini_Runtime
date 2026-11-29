@@ -1,5 +1,3 @@
-import os
-import termios
 import time
 
 import numpy as np
@@ -92,50 +90,21 @@ class HWI:
 
         self.io = _open_controller(usb_port)
 
-    def _drain_input(self):
-        # A failed sync read leaves the other servos' replies in the UART.
-        # 1.16.0 flushes and returns an error instead of panicking, but the
-        # next transaction is still cleaner if those bytes are gone first.
-        try:
-            fd = os.open(
-                self.duck_config.serial_port,
-                os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK,
-            )
-        except OSError as exc:
-            print(f"could not drain {self.duck_config.serial_port}: {exc}")
-            self._reopen()
-            return
-        try:
-            for _ in range(3):
-                termios.tcflush(fd, termios.TCIFLUSH)
-                time.sleep(0.005)
-            termios.tcflush(fd, termios.TCIFLUSH)
-        finally:
-            os.close(fd)
-
-    def _reopen(self):
-        port = self.duck_config.serial_port
-        if self.io is not None:
-            self.io.close()
-        self.io = None
-        time.sleep(0.02)
-        self.io = _open_controller(port)
-
     def _bus_call(self, fn):
+        # rustypot keeps the UART open exclusively, so a second open of
+        # /dev/ttyS4 returns EBUSY. The next call flushes leftover replies
+        # itself before sending.
         try:
             return fn()
         except KeyboardInterrupt:
             raise
-        except BaseException as exc:
-            print(exc)
-            self._drain_input()
+        except Exception:
             try:
                 return fn()
             except KeyboardInterrupt:
                 raise
-            except BaseException as exc:
+            except Exception as exc:
                 print(exc)
-                self._reopen()
                 return None
 
     def set_kps(self, kps):
