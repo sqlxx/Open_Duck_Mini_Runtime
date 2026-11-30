@@ -1,12 +1,12 @@
 """
-Sets up the robot in init position, you control the head with the xbox controller
+Sets up the robot in init position, you control the head with the PS4 controller
 """
 
 import time
 import numpy as np
 from mini_bdx_runtime.rustypot_position_hwi import HWI
 from mini_bdx_runtime.duck_config import DuckConfig
-from mini_bdx_runtime.xbox_controller import XBoxController
+from mini_bdx_runtime.ps4_controller import PS4Controller
 
 
 from mini_bdx_runtime.eyes import Eyes
@@ -16,7 +16,7 @@ from mini_bdx_runtime.projector import Projector
 
 duck_config = DuckConfig()
 
-xbox_controller = XBoxController(50, only_head_control=True)
+ps4_controller = PS4Controller(50, only_head_control=True)
 
 if duck_config.speaker:
     sounds = Sounds(volume=0.2, sound_directory="../mini_bdx_runtime/assets/")
@@ -47,7 +47,7 @@ try:
     while True:
 
         last_commands, buttons, left_trigger, right_trigger = (
-            xbox_controller.get_last_command()
+            ps4_controller.get_last_command()
         )
 
         l_x = last_commands[5]

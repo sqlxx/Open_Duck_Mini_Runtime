@@ -58,7 +58,7 @@ def _layout_for(joystick):
     return "xbox", XBOX_LAYOUT
 
 
-class XBoxController:
+class PS4Controller:
     def __init__(self, command_freq, only_head_control=False):
         self.command_freq = command_freq
         self.head_control_mode = only_head_control
@@ -258,7 +258,7 @@ class XBoxController:
         )
 
 if __name__ == "__main__":
-    controller = XBoxController(20)
+    controller = PS4Controller(20)
 
     while True:
         commands, buttons, left_trigger, right_trigger = controller.get_last_command()

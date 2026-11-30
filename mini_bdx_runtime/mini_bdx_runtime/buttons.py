@@ -50,9 +50,9 @@ class Buttons:
 
 
 if __name__ == "__main__":
-    from mini_bdx_runtime.xbox_controller import XBoxController
+    from mini_bdx_runtime.ps4_controller import PS4Controller
 
-    xbox_controller = XBoxController(30)
+    ps4_controller = PS4Controller(30)
     buttons = Buttons()
     while True:
 
@@ -67,7 +67,7 @@ if __name__ == "__main__":
             _,
             _,
             up_down,
-        ) = xbox_controller.get_last_command()
+        ) = ps4_controller.get_last_command()
 
         buttons.update(
             A_pressed,

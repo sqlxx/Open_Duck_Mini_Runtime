@@ -110,7 +110,7 @@ connect <controller_mac_address>
 The LED should stop blinking. Check the axes and buttons with:
 
 ```bash
-uv run python mini_bdx_runtime/mini_bdx_runtime/xbox_controller.py
+uv run python mini_bdx_runtime/mini_bdx_runtime/ps4_controller.py
 ```
 
 The layout measured on this duck is a DualShock 4: Cross is A, Circle is B, Square is X, Triangle is Y, L1 is LB, R1 is RB. L2 and R2 sit at -1 at rest.

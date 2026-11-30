@@ -1,8 +1,8 @@
-from mini_bdx_runtime.xbox_controller import XBoxController
+from mini_bdx_runtime.ps4_controller import PS4Controller
 from mini_bdx_runtime.antennas import Antennas
 import time
 
-controller = XBoxController(60)
+controller = PS4Controller(60)
 
 antennas = Antennas()
 

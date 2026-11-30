@@ -7,7 +7,7 @@ from mini_bdx_runtime.onnx_infer import OnnxInfer
 
 from mini_bdx_runtime.raw_imu import Imu
 from mini_bdx_runtime.poly_reference_motion import PolyReferenceMotion
-from mini_bdx_runtime.xbox_controller import XBoxController
+from mini_bdx_runtime.ps4_controller import PS4Controller
 from mini_bdx_runtime.feet_contacts import FeetContacts
 from mini_bdx_runtime.eyes import Eyes
 from mini_bdx_runtime.sounds import Sounds
@@ -97,7 +97,7 @@ class RLWalk:
 
         self.command_freq = 20  # hz
         if self.commands:
-            self.xbox_controller = XBoxController(self.command_freq)
+            self.ps4_controller = PS4Controller(self.command_freq)
 
         # Reference motion, but we only really need the length of one phase
         # TODO
@@ -214,7 +214,7 @@ class RLWalk:
 
                 if self.commands:
                     self.last_commands, self.buttons, left_trigger, right_trigger = (
-                        self.xbox_controller.get_last_command()
+                        self.ps4_controller.get_last_command()
                     )
                     if self.buttons.dpad_up.triggered:
                         self.phase_frequency_factor_offset += 0.05
