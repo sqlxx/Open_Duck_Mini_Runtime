@@ -20,10 +20,13 @@ ps4_controller = PS4Controller(50, only_head_control=True)
 
 if duck_config.speaker:
     sounds = Sounds(volume=0.2, sound_directory="../mini_bdx_runtime/assets/")
+antennas = None
 if duck_config.antennas:
     antennas = Antennas()
+eyes = None
 if duck_config.eyes:
     eyes = Eyes()
+
 projector = None
 if duck_config.projector:
     projector = Projector(duck_config.projector_pin)
@@ -93,7 +96,7 @@ try:
             if duck_config.speaker:
                 sounds.play_random_sound()
 
-        if buttons.X.triggered and projector is not None:
+        if buttons.X.triggered and duck_config.projector:
             projector.switch()
 
         # pygame.event.pump()  # process event queue
