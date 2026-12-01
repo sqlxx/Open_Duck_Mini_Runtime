@@ -345,6 +345,7 @@ class RLWalk:
 
         if self.save_obs:
             pickle.dump(self.saved_obs, open("robot_saved_obs.pkl", "wb"))
+        self.hwi.print_bus_stats()
         print("TURNING OFF")
 
 

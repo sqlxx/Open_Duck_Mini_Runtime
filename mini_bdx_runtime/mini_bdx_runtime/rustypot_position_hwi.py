@@ -1,4 +1,5 @@
 import time
+from collections import defaultdict
 
 import numpy as np
 from rustypot import Sts3215PyController
@@ -90,22 +91,57 @@ class HWI:
 
         self.io = _open_controller(usb_port)
 
-    def _bus_call(self, fn):
+        # (op, exception type, message) -> list of (first_s, retry_s, retry_ok)
+        self.bus_failures = defaultdict(list)
+
+    def _bus_call(self, fn, op):
         # rustypot keeps the UART open exclusively, so a second open of
         # /dev/ttyS4 returns EBUSY. The next call flushes leftover replies
         # itself before sending.
+        # Failures are only recorded here: printing inside the 50 Hz loop
+        # costs more than the failure itself. See print_bus_stats().
+        t0 = time.perf_counter()
         try:
             return fn()
         except KeyboardInterrupt:
             raise
-        except Exception:
+        except Exception as first:
+            first_s = time.perf_counter() - t0
+            t1 = time.perf_counter()
             try:
-                return fn()
+                result = fn()
+                retry_ok = True
             except KeyboardInterrupt:
                 raise
-            except Exception as exc:
-                print(exc)
-                return None
+            except Exception:
+                result = None
+                retry_ok = False
+            key = (op, type(first).__name__, str(first))
+            self.bus_failures[key].append(
+                (first_s, time.perf_counter() - t1, retry_ok)
+            )
+            return result
+
+    def print_bus_stats(self):
+        if not self.bus_failures:
+            print("bus: no failures")
+            return
+        total = sum(len(v) for v in self.bus_failures.values())
+        print(f"bus: {total} failures")
+        for (op, name, msg), rows in sorted(
+            self.bus_failures.items(), key=lambda kv: -len(kv[1])
+        ):
+            first_ms = sorted(r[0] * 1000 for r in rows)
+            retry_ms = sorted(r[1] * 1000 for r in rows)
+            ok = sum(r[2] for r in rows)
+            print(f"  {len(rows)}x {op} {name}: {msg}")
+            print(
+                f"     first median {first_ms[len(rows) // 2]:.1f} ms, "
+                f"max {first_ms[-1]:.1f} ms | "
+                f"retry median {retry_ms[len(rows) // 2]:.1f} ms, "
+                f"max {retry_ms[-1]:.1f} ms | "
+                f"retry ok {ok}/{len(rows)}"
+            )
 
     def set_kps(self, kps):
         self.kps = kps
@@ -158,7 +194,9 @@ class HWI:
 
         ids = _ids(self.joints.values())
         positions = [float(ids_positions[joint_id]) for joint_id in ids]
-        self._bus_call(lambda: self.io.sync_write_goal_position(ids, positions))
+        self._bus_call(
+            lambda: self.io.sync_write_goal_position(ids, positions), "write_pos"
+        )
 
     def get_present_positions(self, ignore=[]):
         """
@@ -166,7 +204,8 @@ class HWI:
         """
 
         present_positions = self._bus_call(
-            lambda: self.io.sync_read_present_position(_ids(self.joints.values()))
+            lambda: self.io.sync_read_present_position(_ids(self.joints.values())),
+            "read_pos",
         )
         if present_positions is None:
             return None
@@ -183,7 +222,8 @@ class HWI:
         Returns the present velocities in rad/s (default) or rev/min
         """
         present_velocities = self._bus_call(
-            lambda: self.io.sync_read_present_velocity(_ids(self.joints.values()))
+            lambda: self.io.sync_read_present_velocity(_ids(self.joints.values())),
+            "read_vel",
         )
         if present_velocities is None:
             return None
