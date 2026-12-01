@@ -24,7 +24,8 @@ class IMUClient:
                 print(e)
                 time.sleep(0.5)
         self.imu_queue = Queue(maxsize=1)
-        self.last_imu = [0, 0, 0, 0]
+        identity = np.array([0.0, 0.0, 0.0, 1.0])
+        self.last_imu = {"before": identity.copy(), "after": identity.copy()}
 
         Thread(target=self.imu_worker, daemon=True).start()
 
@@ -59,15 +60,28 @@ if __name__ == "__main__":
 
     fv = Viewer()
     fv.start()
-    pose = np.eye(4)
-    pose[:3, 3] = [0.1, 0.1, 0.1]
+    print("orange frame: before the accel-offset correction")
+    print("green frame:  after the accel-offset correction")
+
+    before_pose = np.eye(4)
+    after_pose = np.eye(4)
+    before_pose[:3, 3] = [-0.12, 0.0, 0.12]
+    after_pose[:3, 3] = [0.12, 0.0, 0.12]
+    push_frame = fv.push_frame if hasattr(fv, "push_frame") else fv.pushFrame
     try:
         while True:
-            quat = client.get_imu()
+            sample = client.get_imu()
             try:
-                rot_mat = R.from_quat(quat).as_matrix()
-                pose[:3, :3] = rot_mat
-                fv.pushFrame(pose, "pose")
+                if isinstance(sample, dict):
+                    before_quat = sample["before"]
+                    after_quat = sample["after"]
+                else:
+                    before_quat = sample
+                    after_quat = sample
+                before_pose[:3, :3] = R.from_quat(before_quat).as_matrix()
+                after_pose[:3, :3] = R.from_quat(after_quat).as_matrix()
+                push_frame(before_pose, "before offset", [0.95, 0.45, 0.1])
+                push_frame(after_pose, "after offset", [0.2, 0.75, 0.3])
             except Exception as e:
                 print("error", e)
                 pass

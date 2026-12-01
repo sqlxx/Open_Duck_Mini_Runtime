@@ -8,27 +8,62 @@ from scipy.spatial.transform import Rotation as R
 
 from mini_bdx_runtime.zero3 import open_bno085, remap_matrix
 
+# Standing accel is about this magnitude. calibrate_imu.py stores only the X and Y
+# leftovers, so Z is recovered from it.
+_GRAVITY = 9.81
+
+
+def mount_rotation(accel_x_offset, accel_y_offset):
+    """Tilt that takes policy-frame +Z onto the standing accelerometer direction.
+
+    The offsets are the X and Y acceleration measured while the duck stands still,
+    in the same frame as the remapped quaternion. Right-multiplying that quaternion
+    by this rotation makes the standing pose read upright.
+    """
+    offset_xy = np.array([accel_x_offset, accel_y_offset], dtype=float)
+    remaining = _GRAVITY * _GRAVITY - float(offset_xy @ offset_xy)
+    if remaining <= 0.0:
+        return R.identity()
+
+    up = np.array([offset_xy[0], offset_xy[1], np.sqrt(remaining)])
+    up /= np.linalg.norm(up)
+    if np.linalg.norm(up[:2]) < 1e-8:
+        return R.identity()
+
+    rotation, _ = R.align_vectors([up], [[0.0, 0.0, 1.0]])
+    return rotation
+
 
 class Imu:
     def __init__(
-        self, sampling_freq, user_pitch_bias=0, calibrate=False, upside_down=True
+        self,
+        sampling_freq,
+        user_pitch_bias=0,
+        calibrate=False,
+        upside_down=True,
+        accel_x_offset=0.0,
+        accel_y_offset=0.0,
     ):
         self.sampling_freq = sampling_freq
         self.user_pitch_bias = user_pitch_bias
         self.nominal_pitch_bias = 0
         self.calibrate = calibrate
         self.upside_down = upside_down
+        self.accel_x_offset = accel_x_offset
+        self.accel_y_offset = accel_y_offset
 
         self.imu = open_bno085()
         self.imu.enable_feature(adafruit_bno08x.BNO_REPORT_GAME_ROTATION_VECTOR)
         self._remap = R.from_matrix(remap_matrix(upside_down))
+        self._mount = mount_rotation(accel_x_offset, accel_y_offset)
 
         if self.calibrate:
             print("BNO085 calibrates inside the chip. imu_calib_data.pkl is not used.")
 
         self.pitch_bias = self.nominal_pitch_bias + self.user_pitch_bias
 
-        self.last_imu_data = [0, 0, 0, 0]
+        identity = np.array([0.0, 0.0, 0.0, 1.0])
+        self.last_imu_data = {"before": identity.copy(), "after": identity.copy()}
         self.imu_queue = Queue(maxsize=1)
         Thread(target=self.imu_worker, daemon=True).start()
 
@@ -53,9 +88,12 @@ class Imu:
             euler[1] -= np.deg2rad(self.pitch_bias)
 
             # scalar last, which is what isaac wants
-            final_orientation_quat = R.from_euler("xyz", euler).as_quat()
+            before = R.from_euler("xyz", euler)
+            after = before * self._mount
 
-            self.imu_queue.put(final_orientation_quat.copy())
+            self.imu_queue.put(
+                {"before": before.as_quat().copy(), "after": after.as_quat().copy()}
+            )
             took = time.time() - s
             time.sleep(max(0, 1 / self.sampling_freq - took))
 
@@ -68,10 +106,10 @@ class Imu:
         try:
             if not euler and not mat:
                 return self.last_imu_data
-            elif euler:
-                return R.from_quat(self.last_imu_data).as_euler("xyz")
-            elif mat:
-                return R.from_quat(self.last_imu_data).as_matrix()
+            rotation = R.from_quat(self.last_imu_data["after"])
+            if euler:
+                return rotation.as_euler("xyz")
+            return rotation.as_matrix()
 
         except Exception as e:
             print("[IMU]: ", e)
@@ -79,9 +117,19 @@ class Imu:
 
 
 if __name__ == "__main__":
-    imu = Imu(50, calibrate=True, upside_down=False)
+    from mini_bdx_runtime.duck_config import DuckConfig
+
+    config = DuckConfig(ignore_default=True)
+    imu = Imu(
+        50,
+        calibrate=True,
+        upside_down=config.imu_upside_down,
+        accel_x_offset=config.imu_accel_x_offset,
+        accel_y_offset=config.imu_accel_y_offset,
+    )
     while True:
         data = imu.get_data()
-        print("quat", np.around(data, 3))
+        print("before", np.around(data["before"], 3))
+        print("after ", np.around(data["after"], 3))
         print("---")
         time.sleep(1 / 25)

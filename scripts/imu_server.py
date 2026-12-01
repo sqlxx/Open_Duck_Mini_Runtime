@@ -1,15 +1,18 @@
+import argparse
+import os
+import pickle
 import socket
 import time
-import pickle
-from mini_bdx_runtime.imu import Imu
 from threading import Thread
-import time
 
-import argparse
+from mini_bdx_runtime.duck_config import DuckConfig
+from mini_bdx_runtime.imu import Imu
+
+HOME_DIR = os.path.expanduser("~")
 
 
 class IMUServer:
-    def __init__(self, imu=None):
+    def __init__(self, imu):
         self.host = "0.0.0.0"
         self.port = 1234
 
@@ -20,10 +23,7 @@ class IMUServer:
 
         self.server_socket.bind((self.host, self.port))
 
-        if imu is None:
-            self.imu = Imu(50, user_pitch_bias=args.pitch_bias, upside_down=False)
-        else:
-            self.imu = imu
+        self.imu = imu
         self.stop = False
 
         Thread(target=self.run, daemon=True).start()
@@ -39,7 +39,7 @@ class IMUServer:
                     data = pickle.dumps(data)
                     conn.send(data)  # send data to the client
                     time.sleep(1 / 30)
-            except:
+            except Exception:
                 pass
 
         self.server_socket.close()
@@ -49,9 +49,27 @@ class IMUServer:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--duck_config_path", type=str, default=f"{HOME_DIR}/duck_config.json"
+    )
     parser.add_argument("--pitch_bias", type=float, default=0, help="deg")
     args = parser.parse_args()
-    imu_server = IMUServer()
+
+    duck_config = DuckConfig(config_json_path=args.duck_config_path)
+    print(
+        "IMU upside_down="
+        f"{duck_config.imu_upside_down} "
+        f"accel offsets x={duck_config.imu_accel_x_offset} "
+        f"y={duck_config.imu_accel_y_offset}"
+    )
+    imu = Imu(
+        50,
+        user_pitch_bias=args.pitch_bias,
+        upside_down=duck_config.imu_upside_down,
+        accel_x_offset=duck_config.imu_accel_x_offset,
+        accel_y_offset=duck_config.imu_accel_y_offset,
+    )
+    imu_server = IMUServer(imu)
     try:
         while True:
             time.sleep(0.01)
