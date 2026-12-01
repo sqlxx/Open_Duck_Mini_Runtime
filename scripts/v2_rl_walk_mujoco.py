@@ -75,6 +75,8 @@ class RLWalk:
             sampling_freq=int(self.control_freq),
             user_pitch_bias=self.pitch_bias,
             upside_down=self.duck_config.imu_upside_down,
+            accel_x_offset=self.duck_config.imu_accel_x_offset,
+            accel_y_offset=self.duck_config.imu_accel_y_offset,
         )
 
         self.feet_contacts = FeetContacts()

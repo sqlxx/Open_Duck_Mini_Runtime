@@ -52,6 +52,8 @@ class DuckConfig:
         self.serial_port = self.json_config.get("serial_port", SERIAL_PORT)
         self.projector_pin = self.json_config.get("projector_pin", None)
         self.imu_upside_down = self.json_config.get("imu_upside_down", False)
+        self.imu_accel_x_offset = self.json_config.get("imu_accel_x_offset", 0.0)
+        self.imu_accel_y_offset = self.json_config.get("imu_accel_y_offset", 0.0)
         self.phase_frequency_factor_offset = self.json_config.get(
             "phase_frequency_factor_offset", 0.0
         )

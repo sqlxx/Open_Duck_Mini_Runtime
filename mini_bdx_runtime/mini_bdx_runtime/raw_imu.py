@@ -10,7 +10,13 @@ from mini_bdx_runtime.zero3 import open_bno085, remap_vector
 
 class Imu:
     def __init__(
-        self, sampling_freq, user_pitch_bias=0, calibrate=False, upside_down=True
+        self,
+        sampling_freq,
+        user_pitch_bias=0,
+        calibrate=False,
+        upside_down=True,
+        accel_x_offset=0.0,
+        accel_y_offset=0.0,
     ):
         self.sampling_freq = sampling_freq
         self.user_pitch_bias = user_pitch_bias
@@ -24,7 +30,9 @@ class Imu:
         if self.calibrate:
             print("BNO085 calibrates inside the chip. imu_calib_data.pkl is not used.")
 
-        self.x_offset = 0
+        # Gravity leaking into X and Y at the standing pose from a slightly tilted
+        # mount, in the policy frame. Measured by scripts/calibrate_imu.py.
+        self.accel_offset = np.array([accel_x_offset, accel_y_offset, 0.0])
 
         self.last_imu_data = {
             "gyro": [0, 0, 0],
@@ -32,32 +40,6 @@ class Imu:
         }
         self.imu_queue = Queue(maxsize=1)
         Thread(target=self.imu_worker, daemon=True).start()
-
-    def tare_x(self):
-        print("Taring x ...")
-        x_values = []
-        num_values = 100
-        ok = False
-        while not ok:
-            accel = self.imu.acceleration
-            if accel is None:
-                time.sleep(0.01)
-                continue
-            x_values.append(remap_vector(accel, self.upside_down)[0])
-
-            x_values = x_values[-num_values:]
-
-            if len(x_values) == num_values:
-                mean = np.mean(x_values)
-                std = np.std(x_values)
-                if std < 0.05:
-                    ok = True
-                    self.x_offset = mean
-                    print("Tare x done")
-                else:
-                    print(std)
-
-            time.sleep(0.01)
 
     def imu_worker(self):
         while True:
@@ -73,8 +55,7 @@ class Imu:
                 continue
 
             gyro = remap_vector(gyro, self.upside_down)
-            accelero = remap_vector(accelero, self.upside_down)
-            accelero[0] -= self.x_offset
+            accelero = remap_vector(accelero, self.upside_down) - self.accel_offset
 
             data = {
                 "gyro": gyro,

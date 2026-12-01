@@ -141,6 +141,16 @@ and this on the computer, with the robot's address from `ip addr`:
 uv run python scripts/imu_client.py --ip <robot_ip>
 ```
 
+## Calibrate the IMU mount
+
+The walk policy expects the accelerometer to read close to `(0, 0, +g)` while the duck stands still. If the IMU is mounted a little tilted, gravity leaks into X and Y and the policy sees the body as leaning. Set the joint offsets first, then run:
+
+```bash
+uv run python scripts/calibrate_imu.py
+```
+
+The script moves the duck to its standing pose. Hold it while it moves, then put it on flat, level ground. It averages two seconds of accelerometer data and prints `imu_accel_x_offset` and `imu_accel_y_offset`. Write them into `~/duck_config.json`. The walk subtracts them from every sample. Run it again only if the IMU is remounted, `imu_upside_down` changes, or the standing pose changes. If it reports a tilt over 5°, remount the IMU instead.
+
 ## Test the motors
 
 ```bash
