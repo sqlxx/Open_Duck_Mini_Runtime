@@ -31,12 +31,22 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     oi = OnnxInfer(args.onnx_model_path, awd=True)
-    inputs = np.random.uniform(size=54).astype(np.float32)
-    inputs = np.arange(47).astype(np.float32)
+    # awd=True adds the batch axis, so a model input of (1, 101) needs a vector of 101.
+    shape = oi.ort_session.get_inputs()[0].shape
+    dims = [dim if isinstance(dim, int) and dim > 0 else 1 for dim in shape]
+    if len(dims) > 1 and dims[0] == 1:
+        dims = dims[1:]
+    obs_size = int(np.prod(dims))
+    inputs = np.zeros(obs_size, dtype=np.float32)
+
+    action = oi.infer(inputs)
+    print("model input", shape, "obs", inputs.shape, "action", np.shape(action))
+    print(action)
+
     times = []
-    for i in range(1000):
+    for _ in range(1000):
         start = time.time()
-        print(oi.infer(inputs))
+        oi.infer(inputs)
         times.append(time.time() - start)
 
     print("Average time: ", sum(times) / len(times))
