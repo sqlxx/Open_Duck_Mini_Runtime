@@ -128,6 +128,12 @@ class RLWalk:
         if self.duck_config.antennas:
             self.antennas = Antennas()
 
+        # 2S pack: beep after two samples under 7.0 V, then every sample.
+        self.low_voltage_v = 7.0
+        self.voltage_period_s = 5.0
+        self._next_voltage_check = 0.0
+        self._low_voltage_hits = 0
+
     def get_obs(self):
 
         imu_data = self.imu.get_data()
@@ -204,6 +210,25 @@ class RLWalk:
 
         return freq
 
+    def _check_battery(self, now):
+        if now < self._next_voltage_check:
+            return
+        self._next_voltage_check = now + self.voltage_period_s
+        voltage = self.hwi.get_bus_voltage()
+        if voltage is None:
+            return
+        if voltage >= self.low_voltage_v:
+            if self._low_voltage_hits >= 2:
+                print(f"battery {voltage:.2f} V")
+            self._low_voltage_hits = 0
+            return
+        self._low_voltage_hits += 1
+        if self._low_voltage_hits < 2:
+            return
+        print(f"low battery {voltage:.2f} V")
+        if self.duck_config.speaker:
+            self.sounds.play("beep1.wav")
+
     def run(self):
         i = 0
         try:
@@ -213,6 +238,7 @@ class RLWalk:
                 left_trigger = 0
                 right_trigger = 0
                 t = time.time()
+                self._check_battery(t)
 
                 if self.commands:
                     self.last_commands, self.buttons, left_trigger, right_trigger = (

@@ -54,6 +54,7 @@ def main():
     input("Press Enter to start.")
 
     hwi = HWI(duck_config)
+    interrupted = False
     try:
         hwi.turn_on()
         imu = Imu(SAMPLING_FREQ, upside_down=duck_config.imu_upside_down)
@@ -105,8 +106,15 @@ def main():
             )
         )
     except KeyboardInterrupt:
+        interrupted = True
         print("\nStopped.")
     finally:
+        if not interrupted:
+            print("\nHold the duck securely. Turning the motors off will make it fall.")
+            try:
+                input("Press Enter when you have it.")
+            except (KeyboardInterrupt, EOFError):
+                print()
         hwi.turn_off()
         print("Motors off.")
 

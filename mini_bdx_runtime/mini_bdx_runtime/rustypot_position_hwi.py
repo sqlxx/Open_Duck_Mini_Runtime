@@ -235,3 +235,13 @@ class HWI:
         ]
 
         return np.array(np.around(present_velocities, 3))
+
+    def get_bus_voltage(self):
+        """Median servo-bus voltage in volts. The register unit is 0.1 V."""
+        raw = self._bus_call(
+            lambda: self.io.sync_read_present_voltage(_ids(self.joints.values())),
+            "read_voltage",
+        )
+        if raw is None or len(raw) == 0:
+            return None
+        return float(np.median([float(v) * 0.1 for v in raw]))
